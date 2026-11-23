@@ -24,6 +24,8 @@ class MyPlayer(PlayerQuoridor):
     MAX_WALL_CANDIDATES = 6      # best wall placements kept per node
     REPEAT_PENALTY = 1.5         # root penalty for stepping back onto a recent square
     HISTORY_LENGTH = 6           # how many of our own recent positions are remembered
+    MIN_WALL_GAIN = 2            # a wall must beat this net (opp_dist - my_dist) gain to be worth the turn
+    URGENT_OPPONENT_DIST = 1     # opponent this close to their goal: take any blocking wall, ignore MIN_WALL_GAIN
  
     def __init__(self, piece_type: str, goal_row: int = 0, name: str = "bob", *args, **kwargs) -> None:
         super().__init__(piece_type, goal_row, name)
@@ -54,25 +56,33 @@ class MyPlayer(PlayerQuoridor):
         """
         active = state.active_player
         other = state._opponent(active)
- 
-        baseline = state._shortest_path(other) - state._shortest_path(active)
- 
+
+        active_dist = state._shortest_path(active)
+        other_dist = state._shortest_path(other)
+        baseline = other_dist - active_dist
+
+        # Normally require a wall to clearly earn its turn (MIN_WALL_GAIN).
+        # But if the opponent is one step from winning, any wall that helps
+        # at all must stay a candidate, or the stricter bar could filter out
+        # the only move that avoids an immediate loss.
+        min_gain = 1 if other_dist <= self.URGENT_OPPONENT_DIST else self.MIN_WALL_GAIN
+
         actions = list(state._legal_moves())
- 
+
         opponent_position = state.rep.pawn_positions[other.get_id()]
         scored_walls = []
         for wall in self._nearby_walls(state, opponent_position):
             if not state._is_wall_legal(wall):
                 continue
- 
+
             action = StatelessAction({
                 "type": "vertical" if wall.orientation == Orientation.VERTICAL else "horizontal",
                 "destination": (wall.row, wall.col),
             })
- 
+
             temp_state = state.apply_action(action)
             new_metric = temp_state._shortest_path(other) - temp_state._shortest_path(active)
-            if new_metric > baseline:
+            if new_metric - baseline >= min_gain:
                 scored_walls.append((new_metric, action))
  
         scored_walls.sort(key=lambda pair: pair[0], reverse=True)
@@ -109,7 +119,7 @@ class MyPlayer(PlayerQuoridor):
  
         opponent_id = current_state._opponent(self).get_id()
         walls_left = current_state.rep.remaining_walls[my_id] + current_state.rep.remaining_walls[opponent_id]
-        max_depth = 8 if walls_left <= 3 and len(actions) <= 6 else 6
+        max_depth = 20 if walls_left <= 3 and len(actions) <= 6 else 15
  
         start = time.time()
         deadline = start + self._time_budget(remaining_time, current_state.get_step())
