@@ -5,7 +5,7 @@ from player_quoridor import PlayerQuoridor
 from seahorse.game.action import Action
 from seahorse.game.stateless_action import StatelessAction
 from game_state_quoridor import GameStateQuoridor
-from actions_quoridor import Wall, Orientation
+from actions_quoridor import Orientation
 from seahorse.utils.custom_exceptions import MethodNotImplementedError
  
  
@@ -32,26 +32,40 @@ class MyPlayer(PlayerQuoridor):
         self._deadline = None
         self._recent_positions = deque(maxlen=self.HISTORY_LENGTH)
  
-    def _nearby_walls(self, state: GameStateQuoridor, around_position: tuple, margin: int = 1) -> list:
+    def _path_walls(self, state: GameStateQuoridor, player) -> list:
         """
-        Returns the wall slots within `margin` cells of `around_position`
-        (margin reduced from 2 to 1 to cut legality checks per node).
+        Returns the wall slots that cut one step of `player`'s shortest path
+        to its goal row. A wall that touches none of these steps cannot make
+        that path longer, so these are the only walls worth testing, however
+        far along the path the step is.
         """
-        dimension = state.rep.dimension
-        row, col = around_position
- 
+        start = state.rep.pawn_positions[player.get_id()]
+        goal_row = player.get_goal_row()
+        parent = {start: None}
+        queue = deque([start])
+        end = None
+        while queue:
+            position = queue.popleft()
+            if position[0] == goal_row:
+                end = position
+                break
+            for neighbour in state._reachable_neighbours(position):
+                if neighbour not in parent:
+                    parent[neighbour] = position
+                    queue.append(neighbour)
+
         walls = []
-        for r in range(max(0, row - margin), min(dimension - 1, row + margin) + 1):
-            for c in range(max(0, col - margin), min(dimension - 1, col + margin) + 1):
-                walls.append(Wall(row=r, col=c, orientation=Orientation.HORIZONTAL))
-                walls.append(Wall(row=r, col=c, orientation=Orientation.VERTICAL))
- 
+        while end is not None and parent[end] is not None:
+            for wall in state._candidate_blocking_walls(parent[end], end):
+                if wall not in walls:
+                    walls.append(wall)
+            end = parent[end]
         return walls
- 
+
     def _filtered_actions(self, state: GameStateQuoridor) -> list:
         """
         Returns every legal move plus only the MAX_WALL_CANDIDATES wall
-        placements near the opponent that improve the mover's
+        placements on the opponent's shortest path that improve the mover's
         (opponent_distance - own_distance) the most.
         """
         active = state.active_player
@@ -69,9 +83,8 @@ class MyPlayer(PlayerQuoridor):
 
         actions = list(state._legal_moves())
 
-        opponent_position = state.rep.pawn_positions[other.get_id()]
         scored_walls = []
-        for wall in self._nearby_walls(state, opponent_position):
+        for wall in self._path_walls(state, other):
             if not state._is_wall_legal(wall):
                 continue
 
@@ -119,7 +132,7 @@ class MyPlayer(PlayerQuoridor):
  
         opponent_id = current_state._opponent(self).get_id()
         walls_left = current_state.rep.remaining_walls[my_id] + current_state.rep.remaining_walls[opponent_id]
-        max_depth = 20 if walls_left <= 3 and len(actions) <= 6 else 15
+        max_depth = 8 if walls_left <= 3 and len(actions) <= 6 else 6
  
         start = time.time()
         deadline = start + self._time_budget(remaining_time, current_state.get_step())
@@ -218,4 +231,4 @@ class MyPlayer(PlayerQuoridor):
             return 100 - my_dist if i_win else -100 + opp_dist
 
         tempo = 0.5 if i_move else -0.5
-        return 0.9 * (opp_dist - my_dist) + 0.25 * (my_walls - opp_walls) + tempo
+        return 0.9 * (opp_dist - my_dist) + 1.0 * (my_walls - opp_walls) + tempo
