@@ -12,9 +12,8 @@ from seahorse.utils.custom_exceptions import MethodNotImplementedError
 class TimeUp(Exception):
     """Signal that an unfinished search iteration must be abandoned."""
 
-
 class MyPlayer(PlayerQuoridor):
-    """Quoridor agent using time-bounded adversarial search.
+    """
 
     Implementation notes:
         - Minimax anticipates the opponent's replies; alpha-beta pruning
@@ -35,7 +34,7 @@ class MyPlayer(PlayerQuoridor):
     # Search and repetition parameters balance tactical coverage and cost.
     MAX_WALL_CANDIDATES = 6      # Maximum number of retained wall placements per node.
     REPEAT_PENALTY = 1.5         # Penalty applied to revisits at the root only.
-    HISTORY_LENGTH = 6          # Maximum number of previous pawn positions.
+    HISTORY_LENGTH = 6           # Maximum number of previous pawn positions.
     MIN_WALL_GAIN = 2            # Minimum improvement in relative distance.
     URGENT_OPPONENT_DIST = 1     # Relax the gain threshold to 1 near an opponent win.
 
@@ -50,17 +49,13 @@ class MyPlayer(PlayerQuoridor):
         self._recent_positions = deque(maxlen=self.HISTORY_LENGTH)
 
     def _path_walls(self, state: GameStateQuoridor, player) -> list:
-        """Generate wall slots intersecting one shortest path to the goal.
+        """Return the wall slots that cut the player's shortest path to its goal.
 
-        Use breadth-first search (BFS) on the unweighted movement graph.
-        A parent map doubles as the visited set and allows reconstruction
-        of the first shortest path found to the player's goal row.
-
-        Unlike a fixed window around the opponent, this approach can find
-        useful wall placements farther along the path. A wall that leaves
-        this path intact cannot increase its length in this graph. However,
-        intersecting the path does not guarantee an increase: alternative
-        shortest paths may exist. Legality and actual gain are checked later.
+        A BFS finds one shortest path, then we collect the walls that would
+        block each of its steps. A wall that touches none of these steps can't
+        make the path longer, so only these walls are worth testing, even far
+        from the pawn. Legality and the real gain are checked in
+        _filtered_actions.
 
         Args:
             state: Current game state.
@@ -131,7 +126,7 @@ class MyPlayer(PlayerQuoridor):
         # The remaining path, legality and top-six filters still apply.
         min_gain = 1 if other_dist <= self.URGENT_OPPONENT_DIST else self.MIN_WALL_GAIN
 
-        # Do not prune pawn movements: they may be needed for escape or defense.
+        # Pawn movements not pruned: they may be needed for escape or defense.
         actions = list(state._legal_moves())
 
         scored_walls = []
@@ -161,11 +156,6 @@ class MyPlayer(PlayerQuoridor):
     def _ordered_children(self, state: GameStateQuoridor, actions: list, maximizing: bool) -> list:
         """Build and order successor states to improve alpha-beta pruning.
 
-        MAX explores high heuristic values first; MIN explores low values
-        first. Good ordering can tighten alpha and beta sooner, allowing
-        more cutoffs. Construct each child once here and reuse its state
-        during the recursive search instead of applying the action again.
-
         Args:
             state: Parent game state.
             actions: Candidate actions to order.
@@ -191,7 +181,7 @@ class MyPlayer(PlayerQuoridor):
             step: Number of half-moves already played in the game.
 
         Returns:
-            The nominal search budget in seconds, not a hard time guarantee.
+            The search budget in seconds, not a hard time guarantee.
         """
         moves_left = max(15, 60 - step // 2)
         if remaining_time < 30:
@@ -203,7 +193,7 @@ class MyPlayer(PlayerQuoridor):
 
         Search depth increases from one to an adaptive maximum (6 normally,
         8 when few walls and candidate actions remain). A completed depth
-        provides a fallback action if the next iteration is interrupted.
+        provides a fallback action if the next iteration is interrupted by lack of time.
         Prefer the previous iteration's best action to improve pruning.
 
         Apply the repetition penalty only to root pawn moves that revisit
@@ -219,11 +209,6 @@ class MyPlayer(PlayerQuoridor):
 
         Raises:
             RuntimeError: If there is no candidate action.
-
-        Note:
-            Root action generation occurs before the deadline is set and
-            depth one is exempt from deadline checks. The budget therefore
-            cannot guarantee a strict bound on total decision time.
         """
         my_id = self.get_id()
         actions = tuple(self._filtered_actions(current_state))
@@ -287,11 +272,6 @@ class MyPlayer(PlayerQuoridor):
 
     def minimax(self, state: GameStateQuoridor, depth: int, alpha: float, beta: float, maximizing: bool) -> float:
         """Evaluate a game state recursively using minimax and alpha-beta.
-
-        Scores are always expressed from our player's perspective. MAX
-        chooses the highest value and MIN chooses the lowest. Terminal
-        wins/losses dominate finite heuristic values. Non-terminal leaves
-        are evaluated when the remaining search depth reaches zero.
 
         Args:
             state: State to evaluate.
