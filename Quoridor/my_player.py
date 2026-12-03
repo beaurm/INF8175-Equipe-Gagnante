@@ -8,6 +8,8 @@ from game_state_quoridor import GameStateQuoridor
 from actions_quoridor import Orientation
 from seahorse.utils.custom_exceptions import MethodNotImplementedError
 
+# Docstrings were written by claude initially, we understand them and have made some modifications to them.
+# We consider that they do not count towards the 75% threshold of code that must be written by us. We hope that is ok.
 
 class TimeUp(Exception):
     """Signal that an unfinished search iteration must be abandoned."""
@@ -48,6 +50,7 @@ class MyPlayer(PlayerQuoridor):
         self._deadline = None
         self._recent_positions = deque(maxlen=self.HISTORY_LENGTH)
 
+    # This function was written by claude entirely, we understand it.
     def _path_walls(self, state: GameStateQuoridor, player) -> list:
         """Return the wall slots that cut the player's shortest path to its goal.
 
@@ -146,9 +149,7 @@ class MyPlayer(PlayerQuoridor):
             if new_metric - baseline >= min_gain:
                 scored_walls.append((new_metric, action))
 
-        # The baseline is fixed at this node, so sorting by the new metric
-        # is equivalent to sorting by net gain.
-        scored_walls.sort(key=lambda pair: pair[0], reverse=True)
+        scored_walls.sort(key=lambda pair: pair[0], reverse=True) #sorts by new metric
         actions.extend(action for _, action in scored_walls[:self.MAX_WALL_CANDIDATES])
 
         return actions
