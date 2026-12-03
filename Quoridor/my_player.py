@@ -8,6 +8,9 @@ from game_state_quoridor import GameStateQuoridor
 from actions_quoridor import Orientation
 from seahorse.utils.custom_exceptions import MethodNotImplementedError
 
+# Alexandre Beauregard - 2278089
+# Djomatchoua Jeffrey - 2559025
+
 # Docstrings were written by claude initially, we understand them and have made some modifications to them.
 # We consider that they do not count towards the 75% threshold of code that must be written by us. We hope that is ok.
 
