@@ -348,8 +348,7 @@ class MyPlayer(PlayerQuoridor):
             0.9 * (opponent_distance - own_distance): favor progress toward
                 our goal and delays to the opponent.
             1.0 * (own_walls - opponent_walls): preserve walls as a strategic
-                resource. The previous weight of 0.25 encouraged spending
-                walls too early, leaving the agent vulnerable late in games.
+                resource.
             +/- 0.5: account for the advantage of being the active player.
 
         When both wall stocks are empty, use a stronger race-based score.
